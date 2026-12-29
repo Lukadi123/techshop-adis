@@ -12,7 +12,7 @@
 Нема сервер и нема инсталација — доволно е да се отвори `index.html` во браузер, или да се посети
 демото на GitHub Pages:
 
-**https://lukadimi.github.io/techshop-adis/**
+**https://lukadi123.github.io/techshop-adis/**
 
 ## Каде е што
 
