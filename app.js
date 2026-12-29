@@ -106,7 +106,7 @@ function cartUpsell() {
 }
 
 /* ---------- маршрути ---------- */
-function render() {
+function render(keepScroll) {
   const hash = location.hash.replace(/^#\/?/, "");
   const [route, arg] = hash.split("/");
   const app = document.getElementById("app");
@@ -120,9 +120,10 @@ function render() {
   else if (route === "izvestai") html = viewReports();
   else if (route === "admin") html = viewAdmin();
   else html = `<div class="card"><h3>Страницата не постои</h3><p><a class="link" href="#/">Назад во каталог</a></p></div>`;
+  const y = window.scrollY;
   app.innerHTML = html;
   renderChrome();
-  window.scrollTo(0, 0);
+  if (keepScroll) window.scrollTo(0, y); else window.scrollTo(0, 0);
 }
 
 function renderChrome() {
@@ -131,7 +132,7 @@ function renderChrome() {
     ["", "Каталог"], ["preporaki", "Препораки"], ["kosnicka", "Кошничка"], ["dostava", "Достава"], ["izvestai", "Извештаи"], ["admin", "Администрација"]
   ];
   document.getElementById("nav").innerHTML = items.map(([r, t]) =>
-    `<a href="#/${r}" class="${route === r ? "on" : ""}">${t}${r === "kosnicka" && cartCount() ? ` <b style="color:#2E74B5">(${cartCount()})</b>` : ""}</a>`
+    `<a href="#/${r}" class="${route === r ? "on" : ""}">${t}${r === "kosnicka" && cartCount() ? ` <b>(${cartCount()})</b>` : ""}</a>`
   ).join("");
 
   const u = state.user ? DB.korisnik.find((k) => k.id === state.user) : null;
@@ -140,11 +141,32 @@ function renderChrome() {
     : `<span>Гостин</span><button class="btn ghost sm" data-act="login">Најава</button>`;
 }
 
+/* ---------- копче „Додај“ со потврда ---------- */
+let flash = null, flashTimer = null;
+function addBtn(id, cls, label) {
+  const on = flash && flash.id === +id;
+  return `<button class="btn ${cls}${on ? " ok" : ""}" data-act="add" data-id="${id}">${on ? "✓ Додадено" : label}</button>`;
+}
+function toast(msg) {
+  const old = document.querySelector(".toast");
+  if (old) old.remove();
+  const t = document.createElement("div");
+  t.className = "toast";
+  t.innerHTML = `<span class="tk">✓</span><span>${msg}</span>`;
+  document.body.appendChild(t);
+  setTimeout(() => { t.classList.add("out"); setTimeout(() => t.remove(), 280); }, 1900);
+}
+
 /* ---------- каталог ---------- */
 function viewCatalog() {
   return `
-  <div class="pagehead"><h1>Мобилни телефони и додатоци</h1><span class="sub">${DB.proizvod.length} производи · достава 1–3 работни дена</span></div>
-  <div class="crumbs">Каталог → сите производи</div>
+  <section class="hero">
+    <h1>Мобилни телефони и додатоци.<br>Без чекање на пораки.</h1>
+    <p>Избери телефон, додај додатоци, плати при достава. Нарачката добива број и статус веднаш,
+       а препораките се гледаат уште во кошничката.</p>
+    <div class="chips"><span>${DB.proizvod.length} производи</span><span>Достава 1–3 работни дена</span>
+      <span>Готовина при достава</span><span>Поврат 14 дена</span></div>
+  </section>
   <div class="grid">
   ${DB.proizvod.map((p) => `
     <div class="prod">
@@ -155,7 +177,7 @@ function viewCatalog() {
         <div class="price">${money(p.cena)}</div>
         <div class="row">
           <span class="stock ${p.zaliha < 5 ? "low" : ""}">${p.zaliha < 5 ? "уште " + p.zaliha + " парчиња" : "на залиха: " + p.zaliha}</span>
-          <button class="btn pri sm" data-act="add" data-id="${p.id}">Додај</button>
+          ${addBtn(p.id, "pri sm", "Додај")}
         </div>
       </div>
     </div>`).join("")}
@@ -169,20 +191,20 @@ function viewProduct(id) {
   <div class="crumbs"><a class="link" href="#/">Каталог</a> → ${p.kategorija} → ${p.ime}</div>
   <div class="cols">
     <div>
-      <div class="card" style="display:flex;gap:22px;align-items:center">
-        <div class="thumb" style="width:190px;height:150px;border-radius:12px;background:linear-gradient(140deg,#eef3fb,#dfe8f5);display:flex;align-items:center;justify-content:center;font-size:66px">${p.slika}</div>
+      <div class="card pcard">
+        <div class="thumbbig">${p.slika}</div>
         <div style="flex:1">
-          <div class="cat" style="font-size:11px;color:#69748a;text-transform:uppercase;letter-spacing:.4px">${p.kategorija}</div>
-          <h2 style="font-size:21px;color:#1F3864;margin:4px 0 6px">${p.ime}</h2>
-          <div style="color:#69748a;font-size:13px">${p.spec}</div>
-          <div style="font-size:24px;font-weight:700;color:#1F3864;margin:12px 0 10px">${money(p.cena)}</div>
-          <button class="btn pri" data-act="add" data-id="${p.id}">Додај во кошничка</button>
+          <div class="pcat">${p.kategorija}</div>
+          <h2 class="pnm">${p.ime}</h2>
+          <div class="pspec">${p.spec}</div>
+          <div class="pprice">${money(p.cena)}</div>
+          ${addBtn(p.id, "pri", "Додај во кошничка")}
           <span class="hint" style="margin-left:10px">на залиха: ${p.zaliha}</span>
         </div>
       </div>
       <div class="card">
         <h3>Опис</h3>
-        <p style="margin:0;font-size:13.5px;color:#3b4658">${p.ime} — ${p.spec}. Оригинален производ од ${p.kategorija.toLowerCase()} категорија, со 12 месеци гаранција. Плаќање со готовина при достава или картичка.</p>
+        <p class="ptext">${p.ime} — ${p.spec}. Оригинален производ од ${p.kategorija.toLowerCase()} категорија, со 12 месеци гаранција. Плаќање со готовина при достава или картичка.</p>
       </div>
     </div>
     <div>
@@ -194,7 +216,7 @@ function viewProduct(id) {
             <div class="thumb">${q.slika}</div>
             <div class="mid"><div class="nm">${q.ime}</div><div class="why">${r.osnov}</div></div>
             <div class="money">${money(q.cena)}</div>
-            <button class="btn ghost sm" data-act="add" data-id="${q.id}">+</button>
+            ${addBtn(q.id, "ghost sm", "+")}
           </div>`; }).join("")}
         </div>
       </div>
@@ -226,7 +248,7 @@ function viewCart() {
           <td>${money(it.p.cena)}</td>
           <td><span class="qty"><button data-act="dec" data-id="${it.p.id}">−</button><span>${it.k}</span><button data-act="inc" data-id="${it.p.id}">+</button></span></td>
           <td colspan="0" style="text-align:right;font-weight:600">${money(it.p.cena * it.k)}
-            <button class="link" style="border:0;background:none;font-size:11.5px;margin-left:8px" data-act="rm" data-id="${it.p.id}">отстрани</button></td>
+            <button class="btnlink" data-act="rm" data-id="${it.p.id}">отстрани</button></td>
         </tr>`).join("")}
       </table>
 
@@ -235,11 +257,11 @@ function viewCart() {
         <div class="tx"><b>Дополни ја нарачката: ${up.p.ime}</b>
           <div>${up.r.osnov} · тежина на препорака ${up.r.tezina.toFixed(2)}</div></div>
         <div class="pr">${money(up.p.cena)}</div>
-        <button class="btn pri sm" data-act="add" data-id="${up.p.id}">Додај</button>
+        ${addBtn(up.p.id, "pri sm", "Додај")}
       </div>` : ""}
 
       <div style="display:flex;gap:8px;align-items:center">
-        <input placeholder="Код за попуст (LOJAL10)" style="padding:9px 11px;border:1px solid #d5dce8;border-radius:9px;font-size:13px;width:250px">
+        <input class="codeinput" placeholder="Код за попуст (LOJAL10)">
         <button class="btn ghost sm" data-act="applycode">Примени</button>
         ${pct ? `<span class="stock">применет попуст ${pct}% за лојални корисници</span>` : `<span class="hint">попустот се пресметува автоматски за најавен корисник</span>`}
       </div>
@@ -289,7 +311,7 @@ function viewRecs() {
       <div class="thumb">${p.slika}</div>
       <div class="mid"><div class="nm">${p.ime}</div><div class="why"><span class="chip ${tip === "cross-sell" ? "" : "alt"}">${tip}</span>${why}</div></div>
       <div class="money">${money(p.cena)}</div>
-      <button class="btn ghost sm" data-act="add" data-id="${p.id}">Додај</button>
+      ${addBtn(p.id, "ghost sm", "Додај")}
     </div>`;
   return `
   <div class="pagehead"><h1>Препорачано за вас</h1><span class="sub">${logged ? "врз основа на вашата историја на нарачки" : "гостин — прикажано најпродавано"}</span></div>
@@ -582,7 +604,16 @@ document.addEventListener("click", (e) => {
   const t = e.target.closest("[data-act]");
   if (!t) return;
   const act = t.dataset.act, id = t.dataset.id;
-  if (act === "add") { addToCart(id); if (location.hash.includes("kosnicka") || location.hash.includes("plakanje")) render(); else renderChrome(); }
+  if (act === "add") {
+    addToCart(id);
+    flash = { id: +id };
+    toast(`Додадено во кошничка · ${P(id).ime}`);
+    render(true);
+    const b = document.querySelector("#nav a b");
+    if (b) b.classList.add("pop");
+    clearTimeout(flashTimer);
+    flashTimer = setTimeout(() => { flash = null; render(true); }, 1400);
+  }
   else if (act === "inc") { state.cart[id]++; save(); render(); }
   else if (act === "dec") { state.cart[id]--; if (state.cart[id] <= 0) delete state.cart[id]; save(); render(); }
   else if (act === "rm") { delete state.cart[id]; save(); render(); }
@@ -600,5 +631,14 @@ document.addEventListener("click", (e) => {
   }
   else if (act === "editprice") { const p = P(id); const v = prompt("Нова цена за " + p.ime + " (ден):", p.cena); if (v && !isNaN(v)) { p.cena = +v; save(); render(); } }
 });
-window.addEventListener("hashchange", render);
+/* висина на страницата — ја чита скриптата што прави мокапи за документот */
+function reportHeight() {
+  const f = document.querySelector("footer.foot");
+  const h = f ? f.getBoundingClientRect().bottom + window.scrollY + 6 : document.body.scrollHeight;
+  document.documentElement.setAttribute("data-ph", String(Math.ceil(h)));
+}
+window.addEventListener("hashchange", () => { render(); reportHeight(); });
+window.addEventListener("resize", reportHeight);
+window.addEventListener("load", reportHeight);
 render();
+reportHeight();
